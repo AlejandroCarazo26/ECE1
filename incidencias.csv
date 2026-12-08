@@ -1,0 +1,2 @@
+id,fecha,ruta,lat,lon,tipo,descripcion,causa,nodo_desde,nodo_via,nodo_hacia,correccion,reportado_osm
+1,2026-10-22,3,40.38524,-3.688598,cambio_sentido,Prohibido girar a la izquierda y cambiar de sentido,restriccion_ausente_en_osm,,,,filtro_cambio_sentido,no

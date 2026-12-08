@@ -1,0 +1,117 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.7147255,
+     40.40865260000001
+    ]
+   },
+   "properties": {
+    "nombre": "Aparcamiento sin nombre",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/249118079"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.7100246,
+     40.4073181
+    ]
+   },
+   "properties": {
+    "nombre": "Parking Puerta de Toledo",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/386233535"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.6956261,
+     40.4155329
+    ]
+   },
+   "properties": {
+    "nombre": "Aparcamiento Público Las Cortes",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/894055920"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.6987458,
+     40.41820339999999
+    ]
+   },
+   "properties": {
+    "nombre": "Aparcamiento sin nombre",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/941003618"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.703623228193733,
+     40.411954308451456
+    ]
+   },
+   "properties": {
+    "nombre": "Aparcamiento sin nombre",
+    "tipo": "underground",
+    "punto": "interior",
+    "osm": "way/1076414226"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.6979776,
+     40.426490599999994
+    ]
+   },
+   "properties": {
+    "nombre": "Barceló",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/1395754564"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.7055669000000004,
+     40.4215522
+    ]
+   },
+   "properties": {
+    "nombre": "P 24h Tudescos",
+    "tipo": "underground",
+    "punto": "entrada",
+    "osm": "way/1544292708"
+   }
+  }
+ ]
+}

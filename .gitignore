@@ -1,0 +1,15 @@
+# Entorno de Python
+.venv/
+__pycache__/
+*.pyc
+
+# Configuración local de PyCharm
+.idea/
+
+# Mapa de OSRM: pesado y se regenera (ver README)
+osrm-data/*
+!osrm-data/giros_prohibidos.csv
+
+# Salidas generadas
+mapa_zbedep.html
+rutas/mapa_rutas.html

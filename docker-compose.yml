@@ -1,0 +1,23 @@
+name: zbe-madrid
+
+services:
+  osrm-backend:
+    container_name: osrm-madrid
+    image: ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
+    command: osrm-routed --algorithm mld /data/madrid-latest.osrm
+    volumes:
+      - ./osrm-data:/data
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+  osrm-frontend:
+    container_name: osrm-frontend
+    image: osrm/osrm-frontend
+    environment:
+      OSRM_BACKEND: "http://localhost:5000"
+    ports:
+      - "9966:9966"
+    depends_on:
+      - osrm-backend
+    restart: unless-stopped

@@ -1,0 +1,6 @@
+geopandas==1.2.1
+shapely==2.2.0
+pyproj==3.8.0
+folium==1.0.0
+osmium==4.3.2
+requests==2.34.2
