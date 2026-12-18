@@ -25,7 +25,7 @@ from pathlib import Path
 import folium
 import requests
 from folium.plugins import PolyLineTextPath
-from shapely.geometry import LineString, Point, box, mapping
+from shapely.geometry import LineString, Point, box, mapping, shape
 
 from zona import CALLES_LIBRES, PERIMETRO, a_grados, a_metros, cargar_zona
 
@@ -42,9 +42,9 @@ DIST_MIN_AB = 1500        # A y B separados al menos 1,5 km
 MAX_AJUSTE_PARKING = 60   # OSRM no puede mover la parada más de 60 m del aparcamiento
 ESTANCIA_MIN = (30, 180)  # minutos aparcado (aleatorio entre ambos valores)
 
-# Rectángulo aproximado del interior de la M-30 (lon_min, lat_min, lon_max, lat_max).
-# Provisional: más adelante se puede sustituir por el trazado real de la M-30.
-M30_BBOX = (-3.722, 40.388, -3.666, 40.465)
+# Interior de la M-30 (extraer_m30.py). Si no existe, se usa un rectángulo aproximado.
+M30 = Path("datos/m30.geojson")
+M30_BBOX = (-3.722, 40.388, -3.666, 40.465)  # (lon_min, lat_min, lon_max, lat_max)
 
 COLORES = ["blue", "purple", "orange", "cadetblue", "darkred",
            "black", "darkblue", "pink", "gray", "lightred"]
@@ -64,6 +64,14 @@ def punto_aleatorio(area):
         p = Point(random.uniform(minx, maxx), random.uniform(miny, maxy))
         if area.contains(p):
             return p
+
+
+def cargar_m30():
+    if M30.exists():
+        with open(M30, encoding="utf-8") as f:
+            return a_metros(shape(json.load(f)["features"][0]["geometry"]))
+    print(f"Aviso: no existe {M30}; se usa un rectángulo aproximado (ejecuta extraer_m30.py)")
+    return a_metros(box(*M30_BBOX))
 
 
 def cargar_parkings(efectiva):
@@ -129,13 +137,13 @@ def resumir_tramo(data):
 
 # ---------------- Generación ----------------
 def generar(poligono, efectiva, parkings):
-    m30 = a_metros(box(*M30_BBOX))
+    m30 = cargar_m30()
     anillo = (poligono.buffer(DIST_MAX_ZBE)
               .difference(poligono.buffer(DIST_MIN_ZBE))
               .intersection(m30))
 
     rutas, intentos = [], 0
-    descartes = {"sin_ruta": 0, "parking_lejos": 0, "cambio_sentido": []}
+    descartes = {"sin_ruta": 0, "origen_destino": 0, "parking_lejos": 0, "cambio_sentido": []}
     while len(rutas) < N_RUTAS and intentos < N_RUTAS * 30:
         intentos += 1
         a, b = punto_aleatorio(anillo), punto_aleatorio(anillo)
@@ -149,6 +157,13 @@ def generar(poligono, efectiva, parkings):
         vuelta = pedir_tramo(p, a_lonlat(b)) if ida else None
         if ida is None or vuelta is None:
             descartes["sin_ruta"] += 1
+            continue
+
+        # OSRM ajusta A y B a la calle más cercana: deben seguir fuera de la zona y dentro de la M-30
+        a_real = a_metros(Point(ida["waypoints"][0]["location"]))
+        b_real = a_metros(Point(vuelta["waypoints"][1]["location"]))
+        if any(efectiva.contains(q) or not m30.contains(q) for q in (a_real, b_real)):
+            descartes["origen_destino"] += 1
             continue
 
         # OSRM ajusta la parada a la calle más cercana: no puede alejarse del aparcamiento
@@ -194,6 +209,7 @@ def generar(poligono, efectiva, parkings):
 
     print(f"\n{len(rutas)} rutas generadas en {intentos} intentos")
     print(f"Descartadas: {descartes['sin_ruta']} sin ruta, "
+          f"{descartes['origen_destino']} con A o B fuera del área válida, "
           f"{descartes['parking_lejos']} con el aparcamiento lejos de la calle, "
           f"{len(descartes['cambio_sentido'])} por cambio de sentido")
     for uts in descartes["cambio_sentido"]:

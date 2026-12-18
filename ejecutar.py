@@ -3,9 +3,9 @@
 Pasos:
     1. Arranca OSRM en Docker (docker compose up -d) y espera a que responda.
        Docker Desktop tiene que estar abierto.
-    2. Ejecuta convertir_zbe.py y extraer_parkings.py solo si falta su salida
+    2. Ejecuta convertir_zbe.py, extraer_parkings.py y extraer_m30.py solo si falta su salida
        (pon REHACER_DATOS = True para repetirlos siempre).
-    3. Ejecuta generar_rutas.py.
+    3. Ejecuta generar_rutas.py y después verificar_rutas.py.
     4. Sirve la carpeta del proyecto en http://localhost:8000 y abre el mapa
        en el navegador. Para terminar, pulsa el botón Stop de PyCharm.
 """
@@ -28,6 +28,7 @@ PASOS_DATOS = [
     ("convertir_zbe.py", [RAIZ / "datos/zbedep_perimetro.geojson",
                           RAIZ / "datos/zbedep_libre_circulacion.geojson"]),
     ("extraer_parkings.py", [RAIZ / "datos/parkings_zbe.geojson"]),
+    ("extraer_m30.py", [RAIZ / "datos/m30.geojson"]),
 ]
 
 
@@ -78,6 +79,10 @@ def main():
         else:
             print(f"Se omite {script}: sus datos ya existen")
     ejecutar("generar_rutas.py")
+    try:
+        ejecutar("verificar_rutas.py")
+    except subprocess.CalledProcessError:
+        print("\n¡Atención! Hay rutas que no superan la verificación (ver rutas/verificacion.csv)")
     servir_mapa()
 
 
