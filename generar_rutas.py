@@ -29,18 +29,18 @@ from shapely.geometry import LineString, Point, box, mapping, shape
 
 from zona import CALLES_LIBRES, PERIMETRO, a_grados, a_metros, cargar_zona
 
-# ---------------- Configuración ----------------
+#Config:
 OSRM_URL = "http://localhost:5000"
 PARKINGS = Path("datos/parkings_zbe.geojson")
 SALIDA = Path("rutas")
 
-N_RUTAS = 10              # rutas a generar
-SEMILLA = 42              # misma semilla = mismas rutas (reproducible)
-DIST_MIN_ZBE = 300        # A y B a más de 300 m del perímetro...
-DIST_MAX_ZBE = 3000       # ...y a menos de 3 km
-DIST_MIN_AB = 1500        # A y B separados al menos 1,5 km
-MAX_AJUSTE_PARKING = 60   # OSRM no puede mover la parada más de 60 m del aparcamiento
-ESTANCIA_MIN = (30, 180)  # minutos aparcado (aleatorio entre ambos valores)
+N_RUTAS = 200        # rutas a generar
+SEMILLA = 42        # misma semilla = mismas rutas (reproducible)
+DIST_MIN_ZBE = 300      # A y B a más de 300 m del perímetro...
+DIST_MAX_ZBE = 3000     # ...y a menos de 3 km
+DIST_MIN_AB = 1500      # A y B separados al menos 1,5 km
+MAX_AJUSTE_PARKING = 60     # OSRM no puede mover la parada más de 60 m del aparcamiento
+ESTANCIA_MIN = (30, 180)    # minutos aparcado (aleatorio entre ambos valores)
 
 # Interior de la M-30 (extraer_m30.py). Si no existe, se usa un rectángulo aproximado.
 M30 = Path("datos/m30.geojson")
@@ -118,6 +118,20 @@ def cambios_de_sentido(ruta):
     ]
 
 
+def usa_via_restringida(ruta):
+    """True si algún tramo pasa por una vía de acceso restringido (access=private, etc.).
+
+    OSRM solo permite esas vías al principio o al final de un tramo (por si el origen o el
+    destino están en ellas) y las marca con la clase «restricted».
+    """
+    return any(
+        "restricted" in inter.get("classes", [])
+        for leg in ruta["legs"]
+        for step in leg["steps"]
+        for inter in step["intersections"]
+    )
+
+
 def resumir_tramo(data):
     ruta = data["routes"][0]
     nodos = []
@@ -143,7 +157,8 @@ def generar(poligono, efectiva, parkings):
               .intersection(m30))
 
     rutas, intentos = [], 0
-    descartes = {"sin_ruta": 0, "origen_destino": 0, "parking_lejos": 0, "cambio_sentido": []}
+    descartes = {"sin_ruta": 0, "origen_destino": 0, "parking_lejos": 0,
+                 "acceso_restringido": 0, "cambio_sentido": []}
     while len(rutas) < N_RUTAS and intentos < N_RUTAS * 30:
         intentos += 1
         a, b = punto_aleatorio(anillo), punto_aleatorio(anillo)
@@ -173,6 +188,11 @@ def generar(poligono, efectiva, parkings):
         if (llegada.distance(p_utm) > MAX_AJUSTE_PARKING
                 or salida.distance(p_utm) > MAX_AJUSTE_PARKING):
             descartes["parking_lejos"] += 1
+            continue
+
+        # Se descarta si usa una calle de acceso restringido (p. ej. al ajustar A, B o la parada)
+        if usa_via_restringida(ida["routes"][0]) or usa_via_restringida(vuelta["routes"][0]):
+            descartes["acceso_restringido"] += 1
             continue
 
         # Regla conservadora: se descarta cualquier ruta con cambio de sentido
@@ -211,6 +231,7 @@ def generar(poligono, efectiva, parkings):
     print(f"Descartadas: {descartes['sin_ruta']} sin ruta, "
           f"{descartes['origen_destino']} con A o B fuera del área válida, "
           f"{descartes['parking_lejos']} con el aparcamiento lejos de la calle, "
+          f"{descartes['acceso_restringido']} por calles de acceso restringido, "
           f"{len(descartes['cambio_sentido'])} por cambio de sentido")
     for uts in descartes["cambio_sentido"]:
         for lon, lat in uts:

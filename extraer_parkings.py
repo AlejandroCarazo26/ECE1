@@ -1,97 +1,97 @@
-"""Extrae del mapa local los aparcamientos públicos (subterráneos o en altura)
-que están dentro de la zona efectiva de la ZBEDEP Distrito Centro.
-
-Cada aparcamiento se representa por un punto de parada:
-    - su entrada de vehículos (amenity=parking_entrance) si está mapeada, o
-    - un punto interior del aparcamiento si no lo está.
-
-Requisitos: pip install osmium geopandas shapely pyproj
-Entrada:    osrm-data/madrid-latest.osm.pbf, datos/zbedep_*.geojson
-Salida:     datos/parkings_zbe.geojson
 """
+Selecciona los aparcamientos públicos oficiales que están dentro de la zona efectiva
+de la ZBEDEP Distrito Centro. Son las paradas posibles de las rutas de prueba.
+
+Fuente: catálogo «Aparcamientos públicos municipales» del Portal de Datos Abiertos del
+Ayuntamiento de Madrid (datos.madrid.es, licencia CC BY 4.0). Sustituye a la versión
+anterior, que los sacaba de OpenStreetMap e incluía garajes privados.
+
+Notas:
+    - Las coordenadas del catálogo son las de la dirección del aparcamiento, no las de
+      su rampa de entrada. generar_rutas.py admite que OSRM ajuste la parada hasta
+      MAX_AJUSTE_PARKING metros, y verificar_rutas.py comprueba que quede dentro de la zona.
+    - Se descartan los que están sobre el propio perímetro (p. ej. Plaza de España):
+      se llega a ellos sin entrar en la zona, así que no sirven para el escenario.
+
+Requisitos: pip install shapely pyproj geopandas
+Entrada:    datos/202625-3-aparcamientos-publicos-csv.csv, datos/zbedep_*.geojson
+Salida:     datos/parkings_zbe.geojson
+
+"""
+
+
+import csv
 import json
+import re
+
 from pathlib import Path
+from shapely.geometry import Point, mapping
+from zona import a_metros, cargar_zona
 
-import osmium
-from shapely.geometry import Point, mapping, shape
-
-from zona import a_grados, a_metros, cargar_zona
-
-MAPA = Path("osrm-data/madrid-latest.osm.pbf")
+CATALOGO = Path("datos/202625-3-aparcamientos-publicos-csv.csv")
 SALIDA = Path("datos/parkings_zbe.geojson")
+FUENTE = "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
 
-TIPOS_VALIDOS = {"underground", "multi-storey"}          # aparcamientos cubiertos
-ACCESO_EXCLUIDO = {"private", "no", "permit", "delivery"} # no son de uso público
-DIST_ENTRADA_M = 40  # una entrada a menos de 40 m del aparcamiento se considera suya
+def plazas_publicas(descripcion):
+    """Número de plazas de uso público, si la descripción lo indica."""
+    texto = " ".join(descripcion.split())
+    for patron in (r"(\d+)\s+públicas", r"(\d+)\s+Rotacionales", r"rotación:\s*(\d+)", r"Plazas(?: Totales)?:\s*(\d+)"):
+        m = re.search(patron, texto, re.IGNORECASE)
+        if m:
+            return int(m.group(1))
+    return None
 
-def es_publico(tags):
-    return tags.get("access", "yes") not in ACCESO_EXCLUIDO
-
-
-def leer_mapa():
-    """Devuelve (aparcamientos, entradas) leídos del mapa, en coordenadas UTM."""
-    if not MAPA.exists():
-        raise SystemExit(f"No se encuentra el mapa {MAPA}")
-    print("Leyendo aparcamientos del mapa local (puede tardar un minuto)...")
-    geojson = osmium.geom.GeoJSONFactory()
-    aparcamientos, entradas = [], []
-
-    procesador = (osmium.FileProcessor(str(MAPA))
-                  .with_areas()
-                  .with_filter(osmium.filter.KeyFilter("amenity")))
-    for obj in procesador:
-        amenity = obj.tags.get("amenity")
-        if amenity == "parking_entrance" and obj.is_node() and es_publico(obj.tags):
-            entradas.append({
-                "punto": a_metros(Point(obj.location.lon, obj.location.lat)),
-                "nombre": obj.tags.get("name", ""),
-            })
-        elif (amenity == "parking" and obj.is_area()
-              and obj.tags.get("parking") in TIPOS_VALIDOS and es_publico(obj.tags)):
-            try:
-                geom = shape(json.loads(geojson.create_multipolygon(obj)))
-            except RuntimeError:
-                continue  # área mal cerrada en OSM
-            aparcamientos.append({
-                "geom": a_metros(geom),
-                "nombre": obj.tags.get("name", "Aparcamiento sin nombre"),
-                "tipo": obj.tags.get("parking"),
-                "osm": f"{'way' if obj.from_way() else 'relation'}/{obj.orig_id()}",
-            })
-    print(f"  {len(aparcamientos)} aparcamientos cubiertos públicos y "
-          f"{len(entradas)} entradas en todo el mapa")
-    return aparcamientos, entradas
-
+def leer_catalogo():
+    if not CATALOGO.exists():
+        raise SystemExit(f"No se encuentra {CATALOGO}. Descárgalo de datos.madrid.es")
+    with open(CATALOGO, encoding="latin-1", newline="") as f:
+        return list(csv.DictReader(f, delimiter=";"))
 
 def main():
     _, efectiva, _ = cargar_zona()
-    aparcamientos, entradas = leer_mapa()
+    filas = leer_catalogo()
+    paradas, sin_coord, fuera = [], [], 0
+    for fila in filas:
+        try:
+            lon, lat = float(fila["LONGITUD"]), float(fila["LATITUD"])
+        except ValueError:
+            sin_coord.append(fila["NOMBRE"])
+            continue
+        if not efectiva.contains(a_metros(Point(lon, lat))):
+            fuera += 1
+            continue
+        direccion = " ".join(x for x in (fila["CLASE-VIAL"].title(), fila["NOMBRE-VIA"].title(),
+                                         fila["NUM"]) if x)
 
-    paradas = []
-    for ap in aparcamientos:
-        cercanas = [e for e in entradas if ap["geom"].distance(e["punto"]) <= DIST_ENTRADA_M]
-        if cercanas:
-            punto = min(cercanas, key=lambda e: ap["geom"].distance(e["punto"]))["punto"]
-            origen = "entrada"
-        else:
-            punto = ap["geom"].representative_point()
-            origen = "interior"
-        if not efectiva.contains(punto):
-            continue  # fuera de la zona o con acceso desde una calle de libre circulación
         paradas.append({
             "type": "Feature",
-            "geometry": mapping(a_grados(punto)),
-            "properties": {"nombre": ap["nombre"], "tipo": ap["tipo"],
-                           "punto": origen, "osm": ap["osm"]},
+            "geometry": mapping(Point(lon, lat)),
+            "properties": {
+                "nombre": re.sub(r"^Aparcamiento (mixto|público)\.\s*", "", fila["NOMBRE"]).strip(),
+                "id_catalogo": fila["PK"],
+                "direccion": direccion,
+                "plazas_publicas": plazas_publicas(fila["DESCRIPCION"]),
+                "tipo": "mixto" if "mixto" in fila["NOMBRE"].lower() else "público",
+                "fuente": FUENTE,
+            },
         })
 
     SALIDA.parent.mkdir(exist_ok=True)
+
     with open(SALIDA, "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": paradas}, f, ensure_ascii=False, indent=1)
-    print(f"{len(paradas)} aparcamientos dentro de la ZBEDEP guardados en {SALIDA}")
+        json.dump({"type": "FeatureCollection", "features": paradas}, f,
+                  ensure_ascii=False, indent=1)
+
+    print(f"{len(filas)} aparcamientos en el catálogo: {len(paradas)} dentro de la zona efectiva, "
+          f"{fuera} fuera, {len(sin_coord)} sin coordenadas")
+    for nombre in sin_coord:
+        print(f"  sin coordenadas: {nombre}")
     for p in paradas:
         pr = p["properties"]
-        print(f"  - {pr['nombre']} ({pr['tipo']}, parada en {pr['punto']})")
+        print(f"  - {pr['nombre']} ({pr['direccion']}), {pr['plazas_publicas']} plazas públicas")
+
+    print(f"Guardado en {SALIDA}")
+
 
 
 if __name__ == "__main__":

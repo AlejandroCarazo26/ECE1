@@ -6,15 +6,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.7147255,
-     40.40865260000001
+     -3.70037418702346,
+     40.426273740022
     ]
    },
    "properties": {
-    "nombre": "Aparcamiento sin nombre",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/249118079"
+    "nombre": "Arquitecto Ribera",
+    "id_catalogo": "13470",
+    "direccion": "Calle Barcelo 2",
+    "plazas_publicas": 318,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -22,15 +24,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.7100246,
-     40.4073181
+     -3.7038875277131464,
+     40.40709468568204
     ]
    },
    "properties": {
-    "nombre": "Parking Puerta de Toledo",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/386233535"
+    "nombre": "Casino de la Reina",
+    "id_catalogo": "183747",
+    "direccion": "Calle Casino 3",
+    "plazas_publicas": 135,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -38,15 +42,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.6956261,
-     40.4155329
+     -3.70332121750772,
+     40.4144481124785
     ]
    },
    "properties": {
-    "nombre": "Aparcamiento Público Las Cortes",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/894055920"
+    "nombre": "Jacinto Benavente",
+    "id_catalogo": "13459",
+    "direccion": "Plaza Jacinto Benavente 6",
+    "plazas_publicas": 285,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -54,15 +60,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.6987458,
-     40.41820339999999
+     -3.69930167470253,
+     40.4208058791525
     ]
    },
    "properties": {
-    "nombre": "Aparcamiento sin nombre",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/941003618"
+    "nombre": "Pedro Zerolo 'antes denominado Vázquez de Mella'",
+    "id_catalogo": "52114",
+    "direccion": "Plaza Pedro Zerolo 1",
+    "plazas_publicas": 107,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -70,15 +78,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.703623228193733,
-     40.411954308451456
+     -3.7119903936183274,
+     40.41840695632423
     ]
    },
    "properties": {
-    "nombre": "Aparcamiento sin nombre",
-    "tipo": "underground",
-    "punto": "interior",
-    "osm": "way/1076414226"
+    "nombre": "Plaza de Oriente",
+    "id_catalogo": "33440",
+    "direccion": "Plaza Oriente 9",
+    "plazas_publicas": 242,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -86,15 +96,17 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.6979776,
-     40.426490599999994
+     -3.7082597874437004,
+     40.42013315230386
     ]
    },
    "properties": {
-    "nombre": "Barceló",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/1395754564"
+    "nombre": "Plaza de Santo Domingo",
+    "id_catalogo": "11544439",
+    "direccion": "Plaza Santo Domingo",
+    "plazas_publicas": 320,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   },
   {
@@ -102,15 +114,215 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     -3.7055669000000004,
-     40.4215522
+     -3.70689561392158,
+     40.4158677606471
     ]
    },
    "properties": {
-    "nombre": "P 24h Tudescos",
-    "tipo": "underground",
-    "punto": "entrada",
-    "osm": "way/1544292708"
+    "nombre": "Plaza Mayor",
+    "id_catalogo": "13466",
+    "direccion": "Plaza Mayor 1",
+    "plazas_publicas": 415,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.693821482712085,
+     40.40885884341386
+    ]
+   },
+   "properties": {
+    "nombre": "Sánchez Bustillo",
+    "id_catalogo": "19053",
+    "direccion": "Calle Sanchez Bustillo",
+    "plazas_publicas": 131,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.7002800119895505,
+     40.41777541448619
+    ]
+   },
+   "properties": {
+    "nombre": "Sevilla",
+    "id_catalogo": "13460",
+    "direccion": "Calle Alcala 15",
+    "plazas_publicas": 649,
+    "tipo": "mixto",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.70704603703524,
+     40.41845756968
+    ]
+   },
+   "properties": {
+    "nombre": "Descalzas",
+    "id_catalogo": "13473",
+    "direccion": "Plaza Descalzas 3",
+    "plazas_publicas": 400,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.71001515747525,
+     40.407386591674
+    ]
+   },
+   "properties": {
+    "nombre": "Glorieta Puerta de Toledo",
+    "id_catalogo": "13478",
+    "direccion": "Glorieta Puerta De Toledo",
+    "plazas_publicas": 240,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.695312097854121,
+     40.41567209145918
+    ]
+   },
+   "properties": {
+    "nombre": "Las Cortes",
+    "id_catalogo": "13467",
+    "direccion": "Plaza Cortes 13",
+    "plazas_publicas": 480,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.70568981924281,
+     40.4216849699782
+    ]
+   },
+   "properties": {
+    "nombre": "Luna - Tudescos",
+    "id_catalogo": "13449",
+    "direccion": "Plaza Santa Maria Soledad Torres Acosta 2",
+    "plazas_publicas": 481,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.70883461506948,
+     40.4227275539507
+    ]
+   },
+   "properties": {
+    "nombre": "Mostenses",
+    "id_catalogo": "13451",
+    "direccion": "Calle Garcia Molinas 4",
+    "plazas_publicas": 361,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.7030734062842345,
+     40.418722788943874
+    ]
+   },
+   "properties": {
+    "nombre": "Plaza del Carmen",
+    "id_catalogo": "13472",
+    "direccion": "Plaza Carmen 10",
+    "plazas_publicas": 450,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.69580666702734,
+     40.4202104053746
+    ]
+   },
+   "properties": {
+    "nombre": "Plaza del Rey",
+    "id_catalogo": "13474",
+    "direccion": "Plaza Rey 1",
+    "plazas_publicas": 170,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.70056009896723,
+     40.4145312089554
+    ]
+   },
+   "properties": {
+    "nombre": "Santa Ana",
+    "id_catalogo": "13456",
+    "direccion": "Plaza Santa Ana",
+    "plazas_publicas": 325,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.69239569495104,
+     40.4251485828521
+    ]
+   },
+   "properties": {
+    "nombre": "Villa de París",
+    "id_catalogo": "13453",
+    "direccion": "Plaza Villa De Paris 1",
+    "plazas_publicas": 169,
+    "tipo": "público",
+    "fuente": "Ayuntamiento de Madrid, Portal de Datos Abiertos (CC BY 4.0)"
    }
   }
  ]
