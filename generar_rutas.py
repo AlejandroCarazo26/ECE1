@@ -34,7 +34,7 @@ OSRM_URL = "http://localhost:5000"
 PARKINGS = Path("datos/parkings_zbe.geojson")
 SALIDA = Path("rutas")
 
-N_RUTAS = 200        # rutas a generar
+N_RUTAS = 10        # rutas a generar
 SEMILLA = 42        # misma semilla = mismas rutas (reproducible)
 DIST_MIN_ZBE = 300      # A y B a más de 300 m del perímetro...
 DIST_MAX_ZBE = 3000     # ...y a menos de 3 km
@@ -46,8 +46,11 @@ ESTANCIA_MIN = (30, 180)    # minutos aparcado (aleatorio entre ambos valores)
 M30 = Path("datos/m30.geojson")
 M30_BBOX = (-3.722, 40.388, -3.666, 40.465)  # (lon_min, lat_min, lon_max, lat_max)
 
-COLORES = ["blue", "purple", "orange", "cadetblue", "darkred",
-           "black", "darkblue", "pink", "gray", "lightred"]
+# Colores de las rutas (hex, para que el navegador los reconozca siempre).
+# Tonos intensos y medios: se distinguen del fondo del mapa y del verde/rojo de A y B.
+COLORES = ["#1f5fbf", "#d4560a", "#7b3fa0", "#0f8b8d", "#c2185b",
+           "#8a5a00", "#3f51b5", "#b8860b", "#00796b", "#6d4c41"]
+MAX_FALLOS_PARKING = 25   # intentos seguidos fallidos antes de dejar un aparcamiento de lado
 
 
 
@@ -132,6 +135,19 @@ def usa_via_restringida(ruta):
     )
 
 
+def tramos_en_tunel(ruta):
+    """Geometrías (lon, lat) de los pasos que van por túnel, para dibujarlos aparte."""
+    tuneles = []
+    for leg in ruta["legs"]:
+        for step in leg["steps"]:
+            inters = step.get("intersections", [])
+            if inters and all("tunnel" in i.get("classes", []) for i in inters):
+                coords = step["geometry"]["coordinates"]
+                if len(coords) > 1:
+                    tuneles.append(coords)
+    return tuneles
+
+
 def resumir_tramo(data):
     ruta = data["routes"][0]
     nodos = []
@@ -144,6 +160,7 @@ def resumir_tramo(data):
         "distancia_m": ruta["distance"],
         "duracion_s": ruta["duration"],
         "nodos_osm": nodos,
+        "tuneles": tramos_en_tunel(ruta),
         "inicio": data["waypoints"][0]["location"],
         "fin": data["waypoints"][1]["location"],
     }
@@ -156,15 +173,27 @@ def generar(poligono, efectiva, parkings):
               .difference(poligono.buffer(DIST_MIN_ZBE))
               .intersection(m30))
 
+    # Los aparcamientos se usan por turnos, en orden aleatorio: así se reparten las paradas.
+    # Elegirlos con random.choice en cada intento favorece a los que casi nunca fallan.
+    cola = random.sample(parkings, len(parkings))
+    fallos = {pk["nombre"]: 0 for pk in parkings}
+    usos = {pk["nombre"]: 0 for pk in parkings}
+    apartados = []
+
     rutas, intentos = [], 0
     descartes = {"sin_ruta": 0, "origen_destino": 0, "parking_lejos": 0,
                  "acceso_restringido": 0, "cambio_sentido": []}
-    while len(rutas) < N_RUTAS and intentos < N_RUTAS * 30:
+    while len(rutas) < N_RUTAS and intentos < N_RUTAS * 30 and cola:
         intentos += 1
         a, b = punto_aleatorio(anillo), punto_aleatorio(anillo)
         if a.distance(b) < DIST_MIN_AB:
             continue
-        parking = random.choice(parkings)
+        parking = cola[0]
+        # Si este aparcamiento acumula demasiados fallos seguidos, se aparta y se sigue con otro
+        if fallos[parking["nombre"]] >= MAX_FALLOS_PARKING:
+            apartados.append(cola.pop(0)["nombre"])
+            continue
+        fallos[parking["nombre"]] += 1
         estancia = random.randint(*ESTANCIA_MIN)
         p = (parking["lon"], parking["lat"])
 
@@ -201,6 +230,11 @@ def generar(poligono, efectiva, parkings):
             descartes["cambio_sentido"].append(uturns)
             continue
 
+        # Ruta válida: el aparcamiento pasa al final de la cola
+        fallos[parking["nombre"]] = 0
+        usos[parking["nombre"]] += 1
+        cola.append(cola.pop(0))
+
         t_ida, t_vuelta = resumir_tramo(ida), resumir_tramo(vuelta)
         coords = t_ida["geometria"] + t_vuelta["geometria"]
         linea_utm = a_metros(LineString(coords))
@@ -236,6 +270,12 @@ def generar(poligono, efectiva, parkings):
     for uts in descartes["cambio_sentido"]:
         for lon, lat in uts:
             print(f"   cambio de sentido en lat={lat:.6f}, lon={lon:.6f}")
+    print("Paradas por aparcamiento:")
+    for nombre, n in sorted(usos.items(), key=lambda x: -x[1]):
+        print(f"   {n:>3}  {nombre}")
+    for nombre in apartados:
+        print(f"   Aviso: «{nombre}» se ha dejado de lado tras {MAX_FALLOS_PARKING} intentos "
+              "fallidos seguidos (no se encuentra una ruta válida hasta él)")
     return rutas
 
 
@@ -243,9 +283,10 @@ def generar(poligono, efectiva, parkings):
 def icono_parking(color):
     return folium.DivIcon(
         icon_size=(24, 24), icon_anchor=(12, 12),
-        html=(f'<div style="background:{color};color:white;border:2px solid white;'
-              'border-radius:50%;width:24px;height:24px;line-height:20px;text-align:center;'
-              'font-weight:bold;font-family:Arial;box-shadow:0 0 3px #000">P</div>'))
+        html=(f'<div style="background:#ffd84d;color:#1a1a1a;border:3px solid {color};'
+              'border-radius:4px;width:24px;height:24px;line-height:18px;text-align:center;'
+              'font-weight:bold;font-size:15px;font-family:Arial;'
+              'box-shadow:0 0 3px rgba(0,0,0,.6)">P</div>'))
 
 
 def dibujar(rutas, parkings):
@@ -287,6 +328,11 @@ def dibujar(rutas, parkings):
             ).add_to(capa)
             PolyLineTextPath(linea, "   ➤   ", repeat=True, offset=6,
                              attributes={"fill": color, "font-size": "16"}).add_to(capa)
+            # Tramos por túnel: encima, en gris y discontinuos, para que se vea que van por debajo
+            for tunel in p["tramos"][nombre].get("tuneles", []):
+                folium.PolyLine([(lat, lon) for lon, lat in tunel], color="#555555", weight=6,
+                                opacity=0.9, dash_array="2 8",
+                                tooltip=f"Ruta {p['id']} · túnel (bajo la superficie)").add_to(capa)
 
         folium.Marker(p["origen"][::-1], tooltip=f"Ruta {p['id']}: A (origen)",
                       icon=folium.Icon(color="green", icon="play")).add_to(capa)

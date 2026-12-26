@@ -8,6 +8,7 @@ Comprobaciones por ruta (cada una independiente de OSRM, contra el mapa de OSM):
     4. vias_existentes  cada par de nodos consecutivos es un tramo de una vía de OSM
     5. sentido          ningún tramo se recorre en contra de una calle de sentido único
     6. acceso           ninguna vía tiene el acceso prohibido a coches
+                        ni es peatonal (pedestrian, footway, path, steps, cycleway...)
     7. giros            no se incumple ninguna restricción de giro de OSM
                         (relaciones type=restriction con nodo «via»)
     8. cambio_sentido   no hay cambios de sentido (A -> B -> A)
@@ -37,6 +38,8 @@ INFORME = Path("rutas/verificacion.csv")
 MAX_DIST_PARKING = 60   # m entre el punto de parada y el aparcamiento
 MAX_HUECO_PARADA = 5    # m entre el final de la ida y el inicio de la vuelta
 ACCESO_PROHIBIDO = {"no", "private"}
+VIAS_NO_COCHES = {"pedestrian", "footway", "path", "steps", "cycleway", "bridleway",
+                  "corridor", "platform", "construction", "proposed"}
 COMPROBACIONES = ["origen_destino", "entra_en_zona", "parada", "vias_existentes",
                   "sentido", "acceso", "giros", "cambio_sentido", "correcciones"]
 
@@ -58,6 +61,8 @@ def es_sentido_unico(tags):
 
 
 def acceso_prohibido(tags):
+    if tags.get("highway") in VIAS_NO_COCHES:
+        return True
     for clave in ("motor_vehicle", "motorcar", "vehicle", "access"):
         if clave in tags:
             return tags[clave] in ACCESO_PROHIBIDO
