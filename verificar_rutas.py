@@ -8,7 +8,10 @@ Comprobaciones por ruta (cada una independiente de OSRM, contra el mapa de OSM):
     4. vias_existentes  cada par de nodos consecutivos es un tramo de una vía de OSM
     5. sentido          ningún tramo se recorre en contra de una calle de sentido único
     6. acceso           ninguna vía tiene el acceso prohibido a coches
-                        ni es peatonal (pedestrian, footway, path, steps, cycleway...)
+                        ni es peatonal (pedestrian, footway, path, steps, cycleway...).
+                        Las de acceso restringido a destino o con permiso (destination,
+                        permit) solo se admiten a menos de ACCESO_PARKING_M del aparcamiento:
+                        llegar a un aparcamiento público es un destino autorizado
     7. giros            no se incumple ninguna restricción de giro de OSM
                         (relaciones type=restriction con nodo «via»)
     8. cambio_sentido   no hay cambios de sentido (A -> B -> A)
@@ -37,7 +40,9 @@ INFORME = Path("rutas/verificacion.csv")
 
 MAX_DIST_PARKING = 60   # m entre el punto de parada y el aparcamiento
 MAX_HUECO_PARADA = 5    # m entre el final de la ida y el inicio de la vuelta
-ACCESO_PROHIBIDO = {"no", "private"}
+ACCESO_PROHIBIDO = {"no", "private", "delivery", "customers"}
+ACCESO_SOLO_DESTINO = {"destination", "permit"}
+ACCESO_PARKING_M = 400  # igual que en generar_rutas.py
 VIAS_NO_COCHES = {"pedestrian", "footway", "path", "steps", "cycleway", "bridleway",
                   "corridor", "platform", "construction", "proposed"}
 COMPROBACIONES = ["origen_destino", "entra_en_zona", "parada", "vias_existentes",
@@ -60,19 +65,24 @@ def es_sentido_unico(tags):
     return 0
 
 
-def acceso_prohibido(tags):
+def tipo_acceso(tags):
+    """'libre', 'destino' (solo para ir a un destino de esa calle) o 'prohibido'."""
     if tags.get("highway") in VIAS_NO_COCHES:
-        return True
-    for clave in ("motor_vehicle", "motorcar", "vehicle", "access"):
+        return "prohibido"
+    for clave in ("motorcar", "motor_vehicle", "vehicle", "access"):
         if clave in tags:
-            return tags[clave] in ACCESO_PROHIBIDO
-    return False
+            if tags[clave] in ACCESO_PROHIBIDO:
+                return "prohibido"
+            if tags[clave] in ACCESO_SOLO_DESTINO:
+                return "destino"
+            return "libre"
+    return "libre"
 
 
 def leer_mapa(nodos_ruta):
     """Vías y restricciones de giro de OSM que tocan algún nodo de las rutas."""
     print("Leyendo vías y restricciones del mapa local (puede tardar un minuto)...")
-    aristas = defaultdict(list)   # (u, v) -> [(id_via, permitido_u_a_v, acceso_prohibido)]
+    aristas = defaultdict(list)   # (u, v) -> [(id_via, permitido_u_a_v, tipo_acceso)]
     restricciones = defaultdict(list)  # nodo via -> [(tipo, via_desde, via_hacia, id)]
     fp = osmium.FileProcessor(str(MAPA), osmium.osm.WAY | osmium.osm.RELATION)
     for obj in fp:
@@ -83,10 +93,10 @@ def leer_mapa(nodos_ruta):
             if not nodos_ruta.intersection(nodos):
                 continue
             sentido = es_sentido_unico(obj.tags)
-            prohibido = acceso_prohibido(obj.tags)
+            acceso = tipo_acceso(obj.tags)
             for u, v in zip(nodos, nodos[1:]):
-                aristas[(u, v)].append((obj.id, sentido >= 0, prohibido))
-                aristas[(v, u)].append((obj.id, sentido <= 0, prohibido))
+                aristas[(u, v)].append((obj.id, sentido >= 0, acceso))
+                aristas[(v, u)].append((obj.id, sentido <= 0, acceso))
         elif obj.is_relation() and obj.tags.get("type") == "restriction":
             tipo = obj.tags.get("restriction") or obj.tags.get("restriction:motorcar")
             if not tipo:
@@ -109,11 +119,23 @@ def leer_correcciones():
 
 
 # ---------------- Comprobaciones ----------------
-def revisar_nodos(nodos, aristas, restricciones, correcciones):
+def cerca_del_parking(distancias, parking_al_final):
+    """Para cada arista del tramo, True si está a menos de ACCESO_PARKING_M del aparcamiento."""
+    if not distancias:  # rutas antiguas sin distancias: criterio estricto
+        return None
+    total, acumulado, cerca = sum(distancias), 0.0, []
+    for d in distancias:
+        inicio, acumulado = acumulado, acumulado + d
+        cerca.append(inicio >= total - ACCESO_PARKING_M if parking_al_final
+                     else acumulado <= ACCESO_PARKING_M)
+    return cerca
+
+
+def revisar_nodos(nodos, aristas, restricciones, correcciones, cerca=None):
     """Comprobaciones 4-9 sobre la secuencia de nodos de un tramo."""
     fallos = defaultdict(list)
     vias = []  # vía usada en cada arista
-    for u, v in zip(nodos, nodos[1:]):
+    for k, (u, v) in enumerate(zip(nodos, nodos[1:])):
         candidatas = aristas.get((u, v))
         if not candidatas:
             fallos["vias_existentes"].append(f"{u}->{v}")
@@ -123,8 +145,11 @@ def revisar_nodos(nodos, aristas, restricciones, correcciones):
         if not permitidas:
             fallos["sentido"].append(f"vía {candidatas[0][0]} ({u}->{v})")
             permitidas = candidatas
-        if all(c[2] for c in permitidas):
-            fallos["acceso"].append(f"vía {permitidas[0][0]}")
+        accesos = {c[2] for c in permitidas}
+        if "libre" not in accesos:
+            junto_al_parking = cerca is not None and k < len(cerca) and cerca[k]
+            if "destino" not in accesos or not junto_al_parking:
+                fallos["acceso"].append(f"vía {permitidas[0][0]}")
         vias.append({c[0] for c in permitidas})
 
     for i in range(1, len(nodos) - 1):
@@ -174,8 +199,11 @@ def revisar_ruta(props, efectiva, m30, aristas, restricciones, correcciones):
         fallos["parada"].append(f"parada a {fin_ida.distance(parking):.0f} m del aparcamiento")
 
     # 4-9. Cada tramo por separado: la unión en el aparcamiento no es un giro
-    for nodos in props["nodos_osm"]:
-        for clave, lista in revisar_nodos(nodos, aristas, restricciones, correcciones).items():
+    for nombre, nodos in zip(("ida", "vuelta"), props["nodos_osm"]):
+        cerca = cerca_del_parking(props["tramos"][nombre].get("distancias_m"),
+                                  parking_al_final=(nombre == "ida"))
+        for clave, lista in revisar_nodos(nodos, aristas, restricciones, correcciones,
+                                          cerca).items():
             fallos[clave].extend(lista)
     return fallos
 

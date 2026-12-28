@@ -20,6 +20,8 @@ Salida:
 """
 import json
 import random
+from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import folium
@@ -34,7 +36,7 @@ OSRM_URL = "http://localhost:5000"
 PARKINGS = Path("datos/parkings_zbe.geojson")
 SALIDA = Path("rutas")
 
-N_RUTAS = 10        # rutas a generar
+N_RUTAS = 100        # rutas a generar
 SEMILLA = 42        # misma semilla = mismas rutas (reproducible)
 DIST_MIN_ZBE = 300      # A y B a más de 300 m del perímetro...
 DIST_MAX_ZBE = 3000     # ...y a menos de 3 km
@@ -44,6 +46,13 @@ ESTANCIA_MIN = (30, 180)    # minutos aparcado (aleatorio entre ambos valores)
 
 # Interior de la M-30 (extraer_m30.py). Si no existe, se usa un rectángulo aproximado.
 M30 = Path("datos/m30.geojson")
+# Tramos por los que un coche no puede pasar nunca (extraer_accesos.py)
+ARISTAS_PROHIBIDAS = Path("datos/aristas_prohibidas.json")
+# Aparcamientos sin ruta legal posible: se guardan al descartarlos y se omiten en las
+# siguientes ejecuciones. Pon REVISAR_DESCARTADOS = True para volver a probarlos
+# (por ejemplo, después de cambiar el mapa o las reglas).
+PARKINGS_DESCARTADOS = Path("datos/parkings_descartados.json")
+REVISAR_DESCARTADOS = False
 M30_BBOX = (-3.722, 40.388, -3.666, 40.465)  # (lon_min, lat_min, lon_max, lat_max)
 
 # Colores de las rutas (hex, para que el navegador los reconozca siempre).
@@ -51,6 +60,9 @@ M30_BBOX = (-3.722, 40.388, -3.666, 40.465)  # (lon_min, lat_min, lon_max, lat_m
 COLORES = ["#1f5fbf", "#d4560a", "#7b3fa0", "#0f8b8d", "#c2185b",
            "#8a5a00", "#3f51b5", "#b8860b", "#00796b", "#6d4c41"]
 MAX_FALLOS_PARKING = 25   # intentos seguidos fallidos antes de dejar un aparcamiento de lado
+# Calles de acceso restringido (p. ej. «solo acceso a destino»): solo se admiten en los últimos
+# metros de la ida y los primeros de la vuelta, es decir, para llegar al aparcamiento y salir de él.
+ACCESO_PARKING_M = 400
 
 
 
@@ -75,6 +87,33 @@ def cargar_m30():
             return a_metros(shape(json.load(f)["features"][0]["geometry"]))
     print(f"Aviso: no existe {M30}; se usa un rectángulo aproximado (ejecuta extraer_m30.py)")
     return a_metros(box(*M30_BBOX))
+
+
+def cargar_aristas_prohibidas():
+    if not ARISTAS_PROHIBIDAS.exists():
+        print(f"Aviso: no existe {ARISTAS_PROHIBIDAS} (ejecuta extraer_accesos.py); "
+              "las calles privadas solo se detectarán al verificar")
+        return set()
+    with open(ARISTAS_PROHIBIDAS, encoding="utf-8") as f:
+        return {tuple(par) for par in json.load(f)}
+
+
+def usa_arista_prohibida(data, prohibidas):
+    """True si el tramo pasa por una calle privada, prohibida o peatonal."""
+    nodos = data["routes"][0]["legs"][0]["annotation"]["nodes"]
+    return any((min(u, v), max(u, v)) in prohibidas for u, v in zip(nodos, nodos[1:]))
+
+
+def leer_descartados():
+    if REVISAR_DESCARTADOS or not PARKINGS_DESCARTADOS.exists():
+        return {}
+    with open(PARKINGS_DESCARTADOS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def guardar_descartados(descartados):
+    with open(PARKINGS_DESCARTADOS, "w", encoding="utf-8") as f:
+        json.dump(descartados, f, ensure_ascii=False, indent=1)
 
 
 def cargar_parkings(efectiva):
@@ -121,46 +160,54 @@ def cambios_de_sentido(ruta):
     ]
 
 
-def usa_via_restringida(ruta):
-    """True si algún tramo pasa por una vía de acceso restringido (access=private, etc.).
+def restringida_fuera_del_acceso(ruta, parking_al_final):
+    """True si la ruta usa una vía de acceso restringido lejos del aparcamiento.
 
-    OSRM solo permite esas vías al principio o al final de un tramo (por si el origen o el
-    destino están en ellas) y las marca con la clase «restricted».
+    OSRM marca esas vías con la clase «restricted» (access=destination, private...).
+    Ir a un aparcamiento público justifica usarlas en los últimos ACCESO_PARKING_M metros
+    de la ida (parking_al_final=True) o en los primeros de la vuelta (False); en cualquier
+    otro punto, la ruta se descarta. Qué etiqueta concreta tiene la vía (destination sí,
+    private no) lo comprueba después verificar_rutas.py contra el mapa.
     """
+    pasos = [step for leg in ruta["legs"] for step in leg["steps"]]
+    total = sum(step["distance"] for step in pasos)
+    recorrido = 0.0
+    for step in pasos:
+        inicio, recorrido = recorrido, recorrido + step["distance"]
+        if not any("restricted" in i.get("classes", []) for i in step.get("intersections", [])):
+            continue
+        cerca = (inicio >= total - ACCESO_PARKING_M) if parking_al_final else (recorrido <= ACCESO_PARKING_M)
+        if not cerca:
+            return True
+    return False
+
+
+def tiene_tunel(ruta):
+    """True si algún paso de la ruta va por un túnel."""
     return any(
-        "restricted" in inter.get("classes", [])
-        for leg in ruta["legs"]
-        for step in leg["steps"]
-        for inter in step["intersections"]
+        "tunnel" in i.get("classes", [])
+        for leg in ruta["legs"] for step in leg["steps"] for i in step.get("intersections", [])
     )
-
-
-def tramos_en_tunel(ruta):
-    """Geometrías (lon, lat) de los pasos que van por túnel, para dibujarlos aparte."""
-    tuneles = []
-    for leg in ruta["legs"]:
-        for step in leg["steps"]:
-            inters = step.get("intersections", [])
-            if inters and all("tunnel" in i.get("classes", []) for i in inters):
-                coords = step["geometry"]["coordinates"]
-                if len(coords) > 1:
-                    tuneles.append(coords)
-    return tuneles
 
 
 def resumir_tramo(data):
     ruta = data["routes"][0]
-    nodos = []
-    for n in ruta["legs"][0]["annotation"]["nodes"]:
-        if not nodos or nodos[-1] != n:
-            nodos.append(n)
+    anot = ruta["legs"][0]["annotation"]
+    nodos, distancias = [], []  # distancias[i]: metros entre nodos[i] y nodos[i+1]
+    for i, n in enumerate(anot["nodes"]):
+        if nodos and nodos[-1] == n:
+            continue
+        if nodos:
+            distancias.append(anot["distance"][i - 1])
+        nodos.append(n)
     return {
         "geometria": ruta["geometry"]["coordinates"],
         "duraciones_s": ruta["legs"][0]["annotation"]["duration"],
         "distancia_m": ruta["distance"],
         "duracion_s": ruta["duration"],
         "nodos_osm": nodos,
-        "tuneles": tramos_en_tunel(ruta),
+        "distancias_m": distancias,
+        "tunel": tiene_tunel(ruta),
         "inicio": data["waypoints"][0]["location"],
         "fin": data["waypoints"][1]["location"],
     }
@@ -169,20 +216,30 @@ def resumir_tramo(data):
 # ---------------- Generación ----------------
 def generar(poligono, efectiva, parkings):
     m30 = cargar_m30()
+    prohibidas = cargar_aristas_prohibidas()
     anillo = (poligono.buffer(DIST_MAX_ZBE)
               .difference(poligono.buffer(DIST_MIN_ZBE))
               .intersection(m30))
 
     # Los aparcamientos se usan por turnos, en orden aleatorio: así se reparten las paradas.
     # Elegirlos con random.choice en cada intento favorece a los que casi nunca fallan.
+    descartados = leer_descartados()
+    if descartados:
+        print(f"Se omiten {len(descartados)} aparcamientos sin ruta legal conocida: "
+              + ", ".join(descartados) + f" (ver {PARKINGS_DESCARTADOS})")
+    parkings = [pk for pk in parkings if pk["nombre"] not in descartados]
     cola = random.sample(parkings, len(parkings))
     fallos = {pk["nombre"]: 0 for pk in parkings}
     usos = {pk["nombre"]: 0 for pk in parkings}
+    motivos = {pk["nombre"]: {} for pk in parkings}  # por qué se descarta cada aparcamiento
+
+    def descartar(motivo):
+        motivos[parking["nombre"]][motivo] = motivos[parking["nombre"]].get(motivo, 0) + 1
     apartados = []
 
     rutas, intentos = [], 0
     descartes = {"sin_ruta": 0, "origen_destino": 0, "parking_lejos": 0,
-                 "acceso_restringido": 0, "cambio_sentido": []}
+                 "acceso_restringido": 0, "calle_prohibida": 0, "cambio_sentido": []}
     while len(rutas) < N_RUTAS and intentos < N_RUTAS * 30 and cola:
         intentos += 1
         a, b = punto_aleatorio(anillo), punto_aleatorio(anillo)
@@ -201,6 +258,7 @@ def generar(poligono, efectiva, parkings):
         vuelta = pedir_tramo(p, a_lonlat(b)) if ida else None
         if ida is None or vuelta is None:
             descartes["sin_ruta"] += 1
+            descartar("sin ruta")
             continue
 
         # OSRM ajusta A y B a la calle más cercana: deben seguir fuera de la zona y dentro de la M-30
@@ -208,6 +266,7 @@ def generar(poligono, efectiva, parkings):
         b_real = a_metros(Point(vuelta["waypoints"][1]["location"]))
         if any(efectiva.contains(q) or not m30.contains(q) for q in (a_real, b_real)):
             descartes["origen_destino"] += 1
+            descartar("A o B fuera del área válida")
             continue
 
         # OSRM ajusta la parada a la calle más cercana: no puede alejarse del aparcamiento
@@ -217,17 +276,27 @@ def generar(poligono, efectiva, parkings):
         if (llegada.distance(p_utm) > MAX_AJUSTE_PARKING
                 or salida.distance(p_utm) > MAX_AJUSTE_PARKING):
             descartes["parking_lejos"] += 1
+            descartar("aparcamiento lejos de la calle")
             continue
 
-        # Se descarta si usa una calle de acceso restringido (p. ej. al ajustar A, B o la parada)
-        if usa_via_restringida(ida["routes"][0]) or usa_via_restringida(vuelta["routes"][0]):
+        # Calles de acceso restringido: solo para llegar al aparcamiento o salir de él
+        if (restringida_fuera_del_acceso(ida["routes"][0], parking_al_final=True)
+                or restringida_fuera_del_acceso(vuelta["routes"][0], parking_al_final=False)):
             descartes["acceso_restringido"] += 1
+            descartar("calle restringida lejos del aparcamiento")
+            continue
+
+        # Calles privadas, prohibidas o peatonales: nunca, ni siquiera junto al aparcamiento
+        if usa_arista_prohibida(ida, prohibidas) or usa_arista_prohibida(vuelta, prohibidas):
+            descartes["calle_prohibida"] += 1
+            descartar("calle privada o prohibida")
             continue
 
         # Regla conservadora: se descarta cualquier ruta con cambio de sentido
         uturns = cambios_de_sentido(ida["routes"][0]) + cambios_de_sentido(vuelta["routes"][0])
         if uturns:
             descartes["cambio_sentido"].append(uturns)
+            descartar("cambio de sentido")
             continue
 
         # Ruta válida: el aparcamiento pasa al final de la cola
@@ -266,16 +335,25 @@ def generar(poligono, efectiva, parkings):
           f"{descartes['origen_destino']} con A o B fuera del área válida, "
           f"{descartes['parking_lejos']} con el aparcamiento lejos de la calle, "
           f"{descartes['acceso_restringido']} por calles de acceso restringido, "
+          f"{descartes['calle_prohibida']} por calles privadas o prohibidas, "
           f"{len(descartes['cambio_sentido'])} por cambio de sentido")
-    for uts in descartes["cambio_sentido"]:
-        for lon, lat in uts:
-            print(f"   cambio de sentido en lat={lat:.6f}, lon={lon:.6f}")
+    puntos = Counter((round(lat, 6), round(lon, 6)) for uts in descartes["cambio_sentido"]
+                     for lon, lat in uts)
+    for (lat, lon), n in puntos.most_common():
+        print(f"   {n:>3} × cambio de sentido en lat={lat:.6f}, lon={lon:.6f}")
     print("Paradas por aparcamiento:")
     for nombre, n in sorted(usos.items(), key=lambda x: -x[1]):
         print(f"   {n:>3}  {nombre}")
     for nombre in apartados:
+        detalle = ", ".join(f"{n} {m}" for m, n in sorted(motivos[nombre].items(), key=lambda x: -x[1]))
         print(f"   Aviso: «{nombre}» se ha dejado de lado tras {MAX_FALLOS_PARKING} intentos "
-              "fallidos seguidos (no se encuentra una ruta válida hasta él)")
+              f"fallidos seguidos. Motivos: {detalle}")
+        # Solo se recuerda si la causa es del aparcamiento, no un fallo general de OSRM
+        if rutas and set(motivos[nombre]) != {"sin ruta"}:
+            descartados[nombre] = {"motivos": motivos[nombre], "fecha": date.today().isoformat()}
+    if set(descartados) - set(leer_descartados()):
+        guardar_descartados(descartados)
+        print(f"   Guardados en {PARKINGS_DESCARTADOS}: no se volverán a probar")
     return rutas
 
 
@@ -318,7 +396,10 @@ def dibujar(rutas, parkings):
     for ruta in rutas:
         p = ruta["properties"]
         color = COLORES[(p["id"] - 1) % len(COLORES)]
-        capa = folium.FeatureGroup(name=f"Ruta {p['id']}")
+        # En el selector de capas, un punto rojo indica que la ruta tiene algún tramo en túnel
+        con_tunel = any(p["tramos"][t].get("tunel") for t in ("ida", "vuelta"))
+        marca = ' <span style="color:#d32f2f" title="Incluye un tramo subterráneo">●</span>' if con_tunel else ""
+        capa = folium.FeatureGroup(name=f"Ruta {p['id']}{marca}")
 
         for nombre, guion in (("ida", None), ("vuelta", "8 6")):
             latlon = [(lat, lon) for lon, lat in p["tramos"][nombre]["geometria"]]
@@ -328,11 +409,6 @@ def dibujar(rutas, parkings):
             ).add_to(capa)
             PolyLineTextPath(linea, "   ➤   ", repeat=True, offset=6,
                              attributes={"fill": color, "font-size": "16"}).add_to(capa)
-            # Tramos por túnel: encima, en gris y discontinuos, para que se vea que van por debajo
-            for tunel in p["tramos"][nombre].get("tuneles", []):
-                folium.PolyLine([(lat, lon) for lon, lat in tunel], color="#555555", weight=6,
-                                opacity=0.9, dash_array="2 8",
-                                tooltip=f"Ruta {p['id']} · túnel (bajo la superficie)").add_to(capa)
 
         folium.Marker(p["origen"][::-1], tooltip=f"Ruta {p['id']}: A (origen)",
                       icon=folium.Icon(color="green", icon="play")).add_to(capa)
@@ -344,6 +420,10 @@ def dibujar(rutas, parkings):
         capa.add_to(mapa)
 
     folium.LayerControl(collapsed=False).add_to(mapa)
+    leyenda = ('<div style="position:fixed;bottom:20px;left:10px;z-index:9999;background:#fff;'
+               'padding:4px 8px;border-radius:4px;font:13px Arial;box-shadow:0 0 4px rgba(0,0,0,.4)">'
+               '<span style="color:#d32f2f">●</span> La ruta pasa por un túnel</div>')
+    mapa.get_root().html.add_child(folium.Element(leyenda))
     mapa.save(SALIDA / "mapa_rutas.html")
 
 

@@ -13,3 +13,5 @@ osrm-data/*
 # Salidas generadas
 mapa_zbedep.html
 rutas/mapa_rutas.html
+
+datos/aristas_prohibidas.json

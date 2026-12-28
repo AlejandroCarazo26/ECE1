@@ -3,7 +3,8 @@
 Pasos:
     1. Arranca OSRM en Docker (docker compose up -d) y espera a que responda.
        Docker Desktop tiene que estar abierto.
-    2. Ejecuta convertir_zbe.py, extraer_parkings.py y extraer_m30.py solo si falta su salida
+    2. Ejecuta convertir_zbe.py, extraer_parkings.py, extraer_m30.py y extraer_accesos.py
+       solo si falta su salida
        (pon REHACER_DATOS = True para repetirlos siempre).
     3. Ejecuta generar_rutas.py y después verificar_rutas.py.
     4. Sirve la carpeta del proyecto en http://localhost:8000 y abre el mapa
@@ -29,6 +30,7 @@ PASOS_DATOS = [
                           RAIZ / "datos/zbedep_libre_circulacion.geojson"]),
     ("extraer_parkings.py", [RAIZ / "datos/parkings_zbe.geojson"]),
     ("extraer_m30.py", [RAIZ / "datos/m30.geojson"]),
+    ("extraer_accesos.py", [RAIZ / "datos/aristas_prohibidas.json"]),
 ]
 
 

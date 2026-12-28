@@ -1,0 +1,34 @@
+{
+ "Plaza del Carmen": {
+  "motivos": {
+   "cambio de sentido": 25
+  },
+  "fecha": "2026-12-28"
+ },
+ "Jacinto Benavente": {
+  "motivos": {
+   "calle privada o prohibida": 23,
+   "calle restringida lejos del aparcamiento": 2
+  },
+  "fecha": "2026-12-28"
+ },
+ "Plaza de Santo Domingo": {
+  "motivos": {
+   "cambio de sentido": 25
+  },
+  "fecha": "2026-12-28"
+ },
+ "Descalzas": {
+  "motivos": {
+   "calle restringida lejos del aparcamiento": 24,
+   "A o B fuera del área válida": 1
+  },
+  "fecha": "2026-12-28"
+ },
+ "Plaza de Oriente": {
+  "motivos": {
+   "aparcamiento lejos de la calle": 25
+  },
+  "fecha": "2026-12-28"
+ }
+}
